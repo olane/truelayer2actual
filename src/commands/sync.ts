@@ -257,7 +257,7 @@ async function refreshConnectionMetadata(
       );
       await notifyConnection(connectionId, 'consent_expiring', {
         title: `TrueLayer consent expiring for ${label}`,
-        message: `Reconnect ${label} within ${daysLeft} day(s) to avoid a sync outage.`,
+        message: `Reconnect ${label} within ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} to avoid a sync outage.`,
         url: dashboardUrl(),
         priority: 'default',
       });

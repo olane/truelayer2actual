@@ -14,6 +14,17 @@ export interface NotifyOptions {
 const DEDUPE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * ntfy takes the title from a header, and Node sends header values as Latin-1,
+ * so a non-ASCII bank name would arrive as mojibake. ntfy decodes RFC 2047
+ * encoded words, so encode any title that isn't plain printable ASCII.
+ */
+function ntfyHeaderValue(value: string): string {
+  return /^[\x20-\x7e]*$/.test(value)
+    ? value
+    : `=?UTF-8?B?${Buffer.from(value, 'utf8').toString('base64')}?=`;
+}
+
+/**
  * Send a notification to every configured backend and report whether it was
  * handled — `true` when no backend is configured or at least one delivery
  * succeeded, `false` when every configured backend failed. Never throws: a
@@ -24,12 +35,17 @@ export async function notify(options: NotifyOptions): Promise<boolean> {
 
   const ntfyUrl = process.env.NTFY_URL;
   if (ntfyUrl) {
-    const body = new URLSearchParams({ title: options.title, message: options.message });
-    if (options.priority) body.set('priority', options.priority);
-    if (options.url) body.set('click', options.url);
+    // ntfy only parses title/priority/click from a JSON body posted to its root
+    // URL; with a topic URL they must be headers and the message is the body.
+    const headers: Record<string, string> = {
+      'Content-Type': 'text/plain; charset=utf-8',
+      Title: ntfyHeaderValue(options.title),
+    };
+    if (options.priority) headers.Priority = options.priority;
+    if (options.url) headers.Click = options.url;
     tasks.push(
-      axios.post(ntfyUrl, body.toString(), {
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      axios.post(ntfyUrl, options.message, {
+        headers,
         timeout: HTTP_TIMEOUT_MS,
       })
     );
